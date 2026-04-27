@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Election Money Scrolly</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: Arial, sans-serif;
+      background: #fff;
+    }
+
+    #scrolly {
+      position: relative;
+      width: 100%;
+    }
+
+    .viz {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 100%;
+      background: #fff;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #steps {
+      position: relative;
+      z-index: 2;
+      margin-top: -100vh;
+      pointer-events: none;
+    }
+
+    .step {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .step-card {
+      width: min(760px, 85vw);
+      background: rgba(255,255,255,0.8);
+      padding: 18px 22px;
+      text-align: center;
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.3;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.02);
+      opacity: 0.35;
+      transition: opacity 200ms linear;
+    }
+
+    .step.active .step-card {
+      opacity: 1;
+    }
+
+    .amount-label {
+      fill: #000;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      pointer-events: none;
+    }
+
+    @media (max-width: 700px) {
+      .step-card {
+        width: min(92vw, 640px);
+        font-size: 22px;
+        padding: 14px 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div id="scrolly">
+  <div class="viz">
+    <svg id="chart"></svg>
+  </div>
+
+  <div id="steps"></div>
+</div>
+
+<script>
+const DATA = {
+  total: 8800,
+  dark: 1500,
+  nonprofits: 900,
+  midterms: 225,
+  think: 20,
+  leading: 39,
+  attack: 1.5,
+  UnitedDC: 1
+};
+
+const LABELS = {
+  total: "$8.8B",
+  dark: "$1.5B",
+  nonprofits: "$900M",
+  midterms: "$225M",
+  think: "$20M",
+  leading: "$39M",
+  attack: "$1.5M",
+  UnitedDC: "$1M"
+};
+
+function diameter(v) {
+  const max = 8800;
+  const maxPx = 700;
+  return Math.sqrt(v / max) * maxPx;
+}
+
+function radius(v) {
+  return diameter(v) / 2;
+}
+
+const SCENES = [
+  {
+    text: "The 2024 election cycle was $8.8 Billion",
+    circles: [
+      { id: "total", cx: 500, cy: 500, r: radius(DATA.total), fill: "#aaa", opacity: 1 }
+    ],
+    zoom: { x: 500, y: 450, w: 800, h: 800 }
+  },
+  {
+    text: "About 17% of the money donated to super PACs — about $1.5 billion — came from organizations that did not disclose their donors. That was more than double the proportion that came from these dark-money groups in 2020, which in turn was a major spike from 2016.",
+    circles: [
+      { id: "total", cx: 500, cy: 500, r: radius(DATA.total), fill: "#000", opacity: 0.1 },
+      { id: "dark", cx: 500, cy: 500, r: radius(DATA.dark), fill: "#c00", opacity: 1 }
+    ],
+    zoom: { x: 500, y: 450, w: 800, h: 800 }
+  },
+  {
+    text: "The two main nonprofits behind the Democratic and Republican presidential campaigns alone raised nearly $900 million.",
+    circles: [
+      { id: "total", cx: 500, cy: 500, r: radius(DATA.total), fill: "#000", opacity: 0.1 },
+      { id: "dark", cx: 500, cy: 500, r: radius(DATA.dark), fill: "#c00", opacity: 0.1 },
+      { id: "nonprofits", cx: 500, cy: 500, r: radius(DATA.nonprofits), fill: "#c00", opacity: 1 }
+    ],
+    zoom: { x: 500, y: 450, w: 800, h: 800 }
+  },
+  {
+    text: "As of late March, $225 million had been spent to influence midterm elections. What's more, groups are running ads with no nexus to their industry or issues.",
+    circles: [
+      { id: "total", cx: 500, cy: 500, r: radius(DATA.total), fill: "#000", opacity: 0.1 },
+      { id: "dark", cx: 500, cy: 500, r: radius(DATA.dark), fill: "#c00", opacity: 0.1 },
+      { id: "nonprofits", cx: 500, cy: 500, r: radius(DATA.nonprofits), fill: "#c00", opacity: 1 },
+      { id: "midterms", cx: 950, cy: 500, r: radius(DATA.midterms), fill: "#c00", opacity: 1 }
+    ],
+    zoom: { x: 900, y: 450, w: 900, h: 600 }
+  },
+  {
+    text: "Leading the Future (backed by OpenAI) had $39 million at year-end 2025, which is spending through Think Big (Democratic races) and American Mission (Republican races).",
+    circles: [
+      { id: "midterms", cx: 950, cy: 500, r: radius(DATA.midterms), fill: "#c00", opacity: .2 },
+      { id: "leading", cx: 920, cy: 500, r: radius(DATA.leading), fill: "#c00", opacity: 1 },
+      { id: "think", cx: 970, cy: 500, r: radius(DATA.think), fill: "#c00", opacity: 1 }
+    ],
+    zoom: { x: 900, y: 450, w: 300, h: 300 }
+  },
+  {
+    text: "Think Big has already spent over $1.5M attacking Alex Bores in the Democratic primary for NY-12",
+    circles: [
+      { id: "leading", cx: 920, cy: 500, r: radius(DATA.leading), fill: "#c00", opacity: .1 },
+      { id: "think", cx: 970, cy: 500, r: radius(DATA.think), fill: "#c00", opacity: .1 },
+      { id: "attack", cx: 970, cy: 500, r: radius(DATA.attack), fill: "#c00", opacity: 1 }
+    ],
+    zoom: { x: 970, y: 500, w: 120, h: 120 }
+  },
+  {
+    text: "We talk about this at federal level, but it’s everywhere. New 501c4 group A United DC Research Council has raised “six figures” for ads attacking Janeese Lewis George and plans to raise “more than $1 million.”",
+    circles: [
+      { id: "attack", cx: 970, cy: 500, r: radius(DATA.attack), fill: "#c00", opacity: 1 },
+      { id: "UnitedDC", cx: 970, cy: 550, r: radius(DATA.UnitedDC), fill: "#c00", opacity: 1 }
+    ],
+    zoom: { x: 970, y: 550, w: 120, h: 120 }
+  }
+];
+
+const svg = d3.select("#chart");
+const root = svg.append("g");
+const circleLayer = root.append("g");
+const labelLayer = svg.append("g");
+
+let w = 1000;
+let h = 800;
+let currentSceneIndex = 0;
+
+function projectPoint(x, y, scale, tx, ty) {
+  return {
+    x: x * scale + tx,
+    y: y * scale + ty
+  };
+}
+
+function render(scene, sceneIndex = 0) {
+  currentSceneIndex = sceneIndex;
+  const duration = 800;
+  const t = svg.transition().duration(duration);
+
+  const scale = Math.min(w / scene.zoom.w, h / scene.zoom.h);
+  const tx = w / 2 - scene.zoom.x * scale;
+  const ty = h / 2 - scene.zoom.y * scale;
+
+  const circles = circleLayer.selectAll("circle").data(scene.circles, d => d.id);
+
+  const circlesEnter = circles.enter()
+    .append("circle")
+    .attr("cx", d => d.cx)
+    .attr("cy", d => d.cy)
+    .attr("r", d => d.r)
+    .attr("fill", d => d.fill)
+    .style("opacity", 0);
+
+  circlesEnter.merge(circles)
+    .transition(t)
+    .attr("cx", d => d.cx)
+    .attr("cy", d => d.cy)
+    .attr("r", d => d.r)
+    .attr("fill", d => d.fill)
+    .style("opacity", d => d.opacity);
+
+  circles.exit()
+    .transition(t)
+    .style("opacity", 0)
+    .remove();
+
+  const allIds = Object.keys(LABELS);
+
+  const labels = labelLayer.selectAll("text.amount-label")
+    .data(allIds, d => d);
+
+  const labelsEnter = labels.enter()
+    .append("text")
+    .attr("class", "amount-label")
+    .attr("text-anchor", "middle")
+    .attr("dominant-baseline", "middle")
+    .style("opacity", 0);
+
+  labelsEnter.merge(labels)
+    .attr("x", d => {
+      const circle = scene.circles.find(c => c.id === d);
+      if (!circle) return -9999;
+      return projectPoint(circle.cx, circle.cy, scale, tx, ty).x;
+    })
+    .attr("y", d => {
+      const circle = scene.circles.find(c => c.id === d);
+      if (!circle) return -9999;
+      return projectPoint(circle.cx, circle.cy, scale, tx, ty).y;
+    })
+    .style("font-size", "24px")
+    .text(d => LABELS[d] || "")
+    .transition(t)
+    .style("opacity", d => {
+      const circle = scene.circles.find(c => c.id === d);
+      return circle ? circle.opacity : 0;
+    });
+
+  labels.exit().remove();
+
+  root.transition(t).attr("transform", `translate(${tx},${ty}) scale(${scale})`);
+
+  d3.selectAll(".step").classed("active", (_, i) => i === sceneIndex);
+}
+
+const steps = d3.select("#steps")
+  .selectAll(".step")
+  .data(SCENES)
+  .enter()
+  .append("div")
+  .attr("class", "step")
+  .each(function(d) {
+    d3.select(this)
+      .append("div")
+      .attr("class", "step-card")
+      .text(d.text);
+  });
+
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const idx = [...document.querySelectorAll('.step')].indexOf(entry.target);
+      render(SCENES[idx], idx);
+    }
+  });
+}, {
+  threshold: 0.5
+});
+
+document.querySelectorAll('.step').forEach(step => observer.observe(step));
+
+function resize() {
+  const r = document.querySelector('.viz').getBoundingClientRect();
+  w = r.width;
+  h = r.height;
+  svg.attr("viewBox", `0 0 ${w} ${h}`);
+  render(SCENES[currentSceneIndex], currentSceneIndex);
+}
+
+window.addEventListener('resize', resize);
+resize();
+</script>
+
+</body>
+</html>
